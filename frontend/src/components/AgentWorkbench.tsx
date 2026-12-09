@@ -5,8 +5,8 @@
 // steps light up in place, so the agent's reasoning is visible rather than arriving all at once.
 
 import { useEffect, useRef, useState } from "react";
-import { auditStream } from "../api";
-import type { AgentStep, AuditReport, Presets, RiskProfile } from "../types";
+import { auditDemoStream, auditStream, downloadText } from "../api";
+import type { AgentStep, AuditReport, Presets, RadarRow, RiskProfile } from "../types";
 import {
   CoinGeckoAttribution,
   CiteList,
@@ -30,11 +30,13 @@ export default function AgentWorkbench({
   onReport,
   onOpenEvidence,
   presets,
+  radarRows,
 }: {
   report: AuditReport | null;
   onReport: (r: AuditReport) => void;
   onOpenEvidence: (id: string) => void;
   presets: Presets | null;
+  radarRows: RadarRow[];
 }) {
   const [mint, setMint] = useState("");
   const [size, setSize] = useState(1000);
@@ -73,7 +75,54 @@ export default function AgentWorkbench({
     });
   };
 
+  // The instant demo: the real engine over a labelled fixture. Same six steps replay at ~150 ms
+  // apiece, so a reviewer sees the pipeline land and a red BLOCK verdict in about a second, with
+  // no network at all. Every receipt it returns is stamped SNAPSHOT.
+  const runDemo = () => {
+    cancelRef.current?.();
+    setErr(null);
+    setRunning(true);
+    setSteps([]);
+    setMint(presets?.demo?.mint ?? mint);
+    cancelRef.current = auditDemoStream(size, profile, {
+      onStep: (s) =>
+        setSteps((prev) => {
+          const next = prev.filter((p) => p.index !== s.index);
+          next.push(s);
+          return next.sort((a, b) => a.index - b.index);
+        }),
+      onReport: (rep) => {
+        setRunning(false);
+        onReport(rep);
+      },
+      onError: (m) => {
+        setRunning(false);
+        setErr(m);
+      },
+      onDone: () => setRunning(false),
+    });
+  };
+
+  // The single most dangerous pool already on the radar: the one whose flags are worst. "Audit top
+  // flagged" is the one-click answer to "what should I look at first".
+  const flagged = (() => {
+    const scored = radarRows
+      .filter((r) => r.mint)
+      .map((r) => {
+        let score = 0;
+        if (r.tags.includes("wash-suspect")) score += 3;
+        if (r.tags.includes("thin")) score += 2;
+        if (r.tags.includes("new")) score += 1;
+        if ((r.vol_to_liq_ratio ?? 0) > 25) score += 2;
+        return { row: r, score };
+      })
+      .sort((a, b) => b.score - a.score);
+    return scored[0]?.row ?? null;
+  })();
+
   useEffect(() => () => cancelRef.current?.(), []);
+
+  const isSnapshot = report?.data_mode === "SNAPSHOT";
 
   return (
     <div className="workbench">
@@ -100,6 +149,21 @@ export default function AgentWorkbench({
               ))}
             </div>
           )}
+
+          {/* Fast actions: the demo (works with no network) and the radar's worst pool. */}
+          <div className="quick-actions">
+            <button className="btn danger" onClick={runDemo} disabled={running} title="Run the labelled SNAPSHOT demo — no network needed">
+              ▶ {presets?.demo?.label ?? "Demo: Exit-Trap BLOCK"}
+            </button>
+            <button
+              className="btn"
+              onClick={() => flagged?.mint && run(flagged.mint)}
+              disabled={running || !flagged}
+              title={flagged ? `Audit ${flagged.symbol ?? "the top flagged pool"} from the radar` : "Radar not loaded"}
+            >
+              ⚑ Audit top flagged{flagged ? ` · ${flagged.symbol ?? ""}` : ""}
+            </button>
+          </div>
 
           <div className="field-group" style={{ marginBottom: 12 }}>
             <label className="field-label">Proposed trade size (USD)</label>
@@ -129,7 +193,7 @@ export default function AgentWorkbench({
           </div>
 
           <button className="btn primary" style={{ width: "100%" }} onClick={() => run()} disabled={running}>
-            {running ? "auditing…" : "Run grounded audit"}
+            {running ? "auditing…" : "Run grounded audit (live)"}
           </button>
         </div>
 
@@ -181,10 +245,44 @@ export default function AgentWorkbench({
           <Empty glyph="◇">
             {running
               ? "Auditing — watch the pipeline on the left."
-              : "Run an audit to see the grounded verdict, the rules that fired, the exit stress, and the memo."}
+              : "Run an audit to see the grounded verdict, the rules that fired, the exit stress, and the memo. In a hurry, the demo answers in about a second."}
           </Empty>
         )}
-        {report && <ReportView report={report} onOpenEvidence={onOpenEvidence} />}
+        {report && (
+          <>
+            {isSnapshot && (
+              <div className="snapshot-banner">
+                <span className="badge dot snapshot">SNAPSHOT · DEMO FIXTURE</span>
+                <span>
+                  This report is a worked example, not a live fetch — the engine, the rules and the hash
+                  receipts are the real ones, the market data is fixed. Switch the header to{" "}
+                  <strong>LIVE</strong> for a real audit.
+                </span>
+              </div>
+            )}
+            <div className="wb-actions">
+              <button
+                className="btn ghost"
+                onClick={() => downloadText(`${report.symbol ?? report.mint}-memo.md`, report.memo_markdown, "text/markdown")}
+              >
+                ⤓ Export Markdown
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() =>
+                  downloadText(
+                    `${report.symbol ?? report.mint}-report.json`,
+                    JSON.stringify(report, null, 2),
+                    "application/json",
+                  )
+                }
+              >
+                ⤓ Export JSON
+              </button>
+            </div>
+            <ReportView report={report} onOpenEvidence={onOpenEvidence} />
+          </>
+        )}
       </main>
     </div>
   );

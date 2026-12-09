@@ -81,6 +81,10 @@ class ProxyPool:
 
     A node is a full proxy URL with credentials embedded; it is never logged, never returned to a
     client, and never written to the ledger. `HttpResult.via_proxy` is a boolean for that reason.
+
+    The pool is much larger than one race (measured: 600+ healthy nodes, but a noisy half that fails
+    a given target in bursts). So the cache keeps a wider slice than any single race uses, and the
+    client can walk it in waves and force a refresh when a wave is entirely dead.
     """
 
     def __init__(self, cfg: Settings) -> None:
@@ -93,12 +97,13 @@ class ProxyPool:
     def enabled(self) -> bool:
         return self._cfg.use_proxy_pool
 
-    def nodes(self) -> list[str]:
+    def nodes(self, force_refresh: bool = False) -> list[str]:
+        """Healthy nodes, fastest first. The list is wider than `proxy_race_nodes` on purpose."""
         if not self.enabled():
             return []
         with self._lock:
             fresh = (time.time() - self._last_fetch) < self._fetch_ttl
-            if self._nodes and fresh:
+            if self._nodes and fresh and not force_refresh:
                 return list(self._nodes)
             try:
                 # Loopback: connect directly, never through a proxy.
@@ -106,7 +111,9 @@ class ProxyPool:
                     data = json.load(r)
                 items = data.get("items") or []
                 items.sort(key=lambda x: x.get("ewma_ms") or 9999)
-                self._nodes = [x["url"] for x in items[: max(1, self._cfg.proxy_race_nodes)]]
+                # Keep ~3 waves' worth so a dead first wave still leaves fresh candidates.
+                width = max(self._cfg.proxy_race_nodes * 3, self._cfg.proxy_race_nodes + 12)
+                self._nodes = [x["url"] for x in items[:width]]
                 self._last_fetch = time.time()
             except Exception:
                 # Keep the last known good list rather than failing every caller.
@@ -246,33 +253,58 @@ class ProxyHttpClient:
     # -- racing ------------------------------------------------------------------------------
     def _race(self, url: str, method: str, body: bytes | None, headers: dict[str, str],
               timeout: float, expect_json: bool) -> HttpResult:
-        nodes = self._pool.nodes()
-        if not nodes:
-            return self._attempt(None, url, method, body, headers, timeout, expect_json)
+        """
+        Ask several nodes at once, and keep asking fresh ones until one answers or the pool runs dry.
 
+        A single wave of the fastest nodes is a coin flip on this pool: measured 2026-12-10, the top
+        five nodes failed a GeckoTerminal read while a slow node in the same set answered. So this
+        runs *waves* — each wave is `proxy_race_nodes` wide, a wave that is entirely dead forces a
+        pool refresh, and the whole thing is bounded by an overall deadline so a truly dead network
+        still returns a failure rather than hanging. The digest is unchanged: an answer is still an
+        answer from one node's bytes.
+        """
+        deadline = time.time() + (timeout * 2)
+        seen: set[str] = set()
         errors: list[str] = []
-        with cf.ThreadPoolExecutor(max_workers=len(nodes)) as ex:
-            futures = {
-                ex.submit(self._attempt, node, url, method, body, headers, timeout, expect_json): node
-                for node in nodes
-            }
-            try:
-                for fut in cf.as_completed(futures, timeout=timeout + 5):
-                    try:
-                        res = fut.result()
-                    except Exception as e:  # noqa: BLE001
-                        errors.append(f"{type(e).__name__}")
-                        continue
-                    if res.ok:
-                        for other in futures:
-                            other.cancel()
-                        return res
-                    errors.append(res.error or "failed")
-            except cf.TimeoutError:
-                errors.append("race timed out")
+        wave_size = max(1, self._cfg.proxy_race_nodes)
+
+        # The first pass uses the cached list; later passes refresh it so we stop retrying dead nodes.
+        refresh = False
+        for _wave in range(self._cfg.proxy_race_waves):
+            if time.time() >= deadline:
+                break
+            nodes = [n for n in self._pool.nodes(force_refresh=refresh) if n not in seen][:wave_size]
+            refresh = True  # every wave after the first pulls a fresh list
+            if not nodes:
+                break
+            seen.update(nodes)
+
+            with cf.ThreadPoolExecutor(max_workers=len(nodes)) as ex:
+                futures = {
+                    ex.submit(self._attempt, node, url, method, body, headers, timeout, expect_json): node
+                    for node in nodes
+                }
+                try:
+                    for fut in cf.as_completed(futures, timeout=min(timeout + 5, max(1.0, deadline - time.time()))):
+                        try:
+                            res = fut.result()
+                        except Exception as e:  # noqa: BLE001
+                            errors.append(f"{type(e).__name__}")
+                            continue
+                        if res.ok:
+                            for other in futures:
+                                other.cancel()
+                            return res
+                        errors.append(res.error or "failed")
+                except cf.TimeoutError:
+                    errors.append("race timed out")
+
+        if not seen:
+            # No nodes were available at all: try once directly so a pool outage is not fatal.
+            return self._attempt(None, url, method, body, headers, timeout, expect_json)
         # Every node failed: report the last shape so the caller can see why.
         joined = ", ".join(sorted(set(errors)))[:200]
-        return HttpResult(url=url, ok=False, via_proxy=True, error=f"all {len(nodes)} nodes failed: {joined}")
+        return HttpResult(url=url, ok=False, via_proxy=True, error=f"all {len(seen)} nodes failed: {joined}")
 
     # -- diagnostics -------------------------------------------------------------------------
     def node_count(self) -> int:

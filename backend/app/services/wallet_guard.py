@@ -91,8 +91,11 @@ class WalletGuard:
         return None
 
     # -- the scan ----------------------------------------------------------------------------
-    def audit(self, wallet: str, risk_profile: str = "balanced") -> WalletAuditReport:
-        ledger = EvidenceLedger()
+    def audit(self, wallet: str, risk_profile: str = "balanced",
+              data_mode: str = "LIVE") -> WalletAuditReport:
+        # The ledger inherits the run's mode, so a wallet scanned over demo fixtures carries
+        # SNAPSHOT on every receipt instead of claiming a live fetch it never made.
+        ledger = EvidenceLedger(mode=data_mode)
         raw = self._holdings(wallet, ledger)
         rows: list[dict[str, Any]] = []
         for h in raw:
@@ -123,7 +126,8 @@ class WalletGuard:
                 continue
             try:
                 rep = self._engine.audit(h["mint"], trade_size_usd=100.0,
-                                         risk_profile=risk_profile)  # type: ignore[arg-type]
+                                         risk_profile=risk_profile,  # type: ignore[arg-type]
+                                         data_mode=data_mode)  # type: ignore[arg-type]
             except Exception:  # noqa: BLE001 - one failed token must not sink the wallet report
                 tokens.append(WalletTokenRisk(
                     mint=h["mint"], symbol=h["symbol"], amount_ui=h["amount_ui"],
@@ -151,6 +155,7 @@ class WalletGuard:
                 f"Blue-chips are priced but not audited.")
         return WalletAuditReport(
             wallet_address=wallet,
+            data_mode=data_mode,  # type: ignore[arg-type]
             tokens_scanned=len(rows),
             portfolio_risk_score=portfolio,
             tokens=tokens,

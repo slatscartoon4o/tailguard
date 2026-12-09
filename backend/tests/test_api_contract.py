@@ -249,7 +249,8 @@ def test_mcp_tools_listing(client):
     body = client.get("/api/mcp/tools").json()
     names = {t["name"] for t in body["tools"]}
     assert names == {"scan_solana_longtail_radar", "audit_solana_token_grounded",
-                     "evaluate_trade_guard", "audit_solana_wallet_risk"}
+                     "evaluate_trade_guard", "audit_solana_wallet_risk",
+                     "audit_solana_demo_exit_trap"}
 
 
 def test_mcp_invoke_evaluate_trade(client):
@@ -276,7 +277,7 @@ def test_mcp_stdio_protocol_roundtrip():
     assert init["result"]["serverInfo"]["name"] == "tailguard"
     names = [t["name"] for t in
              mcp_server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]]
-    assert len(names) == 4
+    assert len(names) == 5
     miss = mcp_server.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                               "params": {"name": "audit_solana_token_grounded", "arguments": {}}})
     assert "mint is required" in miss["result"]["content"][0]["text"]

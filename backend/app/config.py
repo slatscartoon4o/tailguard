@@ -44,13 +44,28 @@ class Settings:
     proxy_pool_url: str
     use_proxy_pool: bool
     proxy_race_nodes: int
+    proxy_race_waves: int
     solana_rpc_url: str
+    solana_rpc_fallback_urls: tuple[str, ...]
     jupiter_quote_url: str
     request_timeout_s: float
     cache_ttl_s: int
 
     @classmethod
     def load(cls) -> "Settings":
+        primary = os.environ.get("SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com")
+        # Comma-separated backups. The primary is tried first; when it 429s or refuses a method the
+        # client rotates to the next endpoint and remembers the cooldown. Order is a preference, not
+        # a contract — the first healthy endpoint answers.
+        raw_fallbacks = os.environ.get(
+            "SOLANA_RPC_FALLBACK_URLS",
+            "https://solana-rpc.publicnode.com,"
+            "https://api.mainnet-beta.solana.com,"
+            "https://solana.drpc.org",
+        )
+        fallbacks = tuple(
+            u.strip() for u in raw_fallbacks.split(",") if u.strip() and u.strip() != primary
+        )
         return cls(
             port=_env_int("PORT", 19341),
             coingecko_pro_api_key=os.environ.get("COINGECKO_PRO_API_KEY") or None,
@@ -61,11 +76,22 @@ class Settings:
             ),
             use_proxy_pool=_env_bool("USE_PROXY_POOL", True),
             proxy_race_nodes=max(1, _env_int("PROXY_RACE_NODES", 6)),
-            solana_rpc_url=os.environ.get("SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com"),
+            proxy_race_waves=max(1, _env_int("PROXY_RACE_WAVES", 3)),
+            solana_rpc_url=primary,
+            solana_rpc_fallback_urls=fallbacks,
             jupiter_quote_url=os.environ.get("JUPITER_QUOTE_URL", "https://lite-api.jup.ag/swap/v1/quote"),
             request_timeout_s=_env_float("REQUEST_TIMEOUT_S", 20.0),
             cache_ttl_s=_env_int("CACHE_TTL_S", 60),
         )
+
+    @property
+    def solana_rpc_endpoints(self) -> tuple[str, ...]:
+        """Primary first, then every configured fallback, de-duplicated and order-preserving."""
+        seen: list[str] = []
+        for url in (self.solana_rpc_url, *self.solana_rpc_fallback_urls):
+            if url and url not in seen:
+                seen.append(url)
+        return tuple(seen)
 
     @property
     def coingecko_tier(self) -> str:

@@ -187,6 +187,13 @@ export interface Presets {
   risk_profiles: RiskProfile[];
   default_trade_size_usd: number;
   stress_sizes_usd: number[];
+  demo?: {
+    mint: string;
+    symbol: string;
+    wallet: string;
+    label: string;
+    data_mode: DataMode;
+  };
 }
 
 export interface McpTool {

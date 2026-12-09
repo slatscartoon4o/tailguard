@@ -126,6 +126,21 @@ def tool_audit_wallet(args: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "report": report.model_dump()}
 
 
+def tool_audit_demo(args: dict[str, Any]) -> dict[str, Any]:
+    """
+    The instant demo: a fixture rug audited by the real engine, with every receipt stamped SNAPSHOT.
+
+    This exists so an agent can see the BLOCK path — including the Jupiter exit trap — without
+    depending on a live network. The data is a worked example; the rules, the grounding check and
+    the memo are the production code path.
+    """
+    from .services.demo_fixture import build_demo_report
+
+    report = build_demo_report(float(args.get("trade_size_usd", 1000.0)),
+                               args.get("risk_profile", "balanced"))
+    return {"ok": True, "data_mode": report.data_mode, "report": report.model_dump()}
+
+
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "scan_solana_longtail_radar",
@@ -189,6 +204,22 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["wallet_address"],
         },
         "handler": tool_audit_wallet,
+    },
+    {
+        "name": "audit_solana_demo_exit_trap",
+        "description": "Run the six-step audit over a labelled SNAPSHOT fixture of a hazardous "
+                       "long-tail token (live mint authority, thin churning pool, and a Jupiter exit "
+                       "that fails at $1,000). Every receipt is stamped SNAPSHOT. Useful for seeing "
+                       "the BLOCK path and the exit-trap rule without a live network.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "trade_size_usd": {"type": "number", "default": 1000.0},
+                "risk_profile": {"type": "string", "enum": ["conservative", "balanced", "aggressive"],
+                                 "default": "balanced"},
+            },
+        },
+        "handler": tool_audit_demo,
     },
 ]
 
@@ -287,7 +318,7 @@ def _selftest() -> int:
 
     listed = handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     names = [t["name"] for t in (listed or {}).get("result", {}).get("tools", [])]
-    checks.append(("tools/list has 4 tools", len(names) == 4, ", ".join(names)))
+    checks.append(("tools/list has 5 tools", len(names) == 5, ", ".join(names)))
 
     bad = handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                   "params": {"name": "does_not_exist", "arguments": {}}})

@@ -1,5 +1,5 @@
 // MCP Playground: the same engine, reachable as a tool by any MCP-capable agent. This view lists the
-// four tools the stdio server exposes and lets the operator fire one over HTTP and watch the raw
+// five tools the stdio server exposes and lets the operator fire one over HTTP and watch the raw
 // JSON come back — proof that the agent surface is real, not a diagram in a README.
 
 import { useEffect, useMemo, useState } from "react";
@@ -85,7 +85,7 @@ export default function McpPlayground({ presets }: { presets: import("../types")
             ))}
           </div>
           <div className="field-hint" style={{ marginTop: 14 }}>
-            The same four tools are served over stdio by{" "}
+            The same five tools are served over stdio by{" "}
             <code>python -m app.mcp_server</code> for any MCP client. This panel calls them over HTTP.
           </div>
         </aside>

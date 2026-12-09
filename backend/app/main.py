@@ -108,6 +108,8 @@ def healthz() -> Health:
 
 @app.get("/api/presets")
 def presets() -> dict[str, Any]:
+    from .services.demo_fixture import demo_summary
+
     cfg = settings()
     return {
         "version": APP_VERSION,
@@ -117,6 +119,7 @@ def presets() -> dict[str, Any]:
         "risk_profiles": ["conservative", "balanced", "aggressive"],
         "default_trade_size_usd": 1000,
         "stress_sizes_usd": [100, 1000, 5000],
+        "demo": demo_summary(),
     }
 
 
@@ -203,6 +206,56 @@ def audit(req: AuditRequest) -> dict[str, Any]:
     return report.model_dump()
 
 
+# -- instant demo: the real engine over a labelled fixture, no network needed -------------------
+# These routes exist so a judge on a locked-down network still sees the product work. Every
+# receipt they return is stamped SNAPSHOT, and the fixture is a worked example — the reasoning
+# is the production code path, only the data is fixed (see services/demo_fixture.py).
+
+
+@app.get("/api/agent/audit/demo")
+def audit_demo(trade_size_usd: float = Query(1000.0, gt=0, le=10_000_000),
+               risk_profile: str = Query("balanced", pattern="^(conservative|balanced|aggressive)$")
+               ) -> dict[str, Any]:
+    from .services.demo_fixture import build_demo_report
+
+    return build_demo_report(trade_size_usd, risk_profile).model_dump()
+
+
+@app.get("/api/agent/audit/demo/stream")
+def audit_demo_sse(trade_size_usd: float = Query(1000.0, gt=0, le=10_000_000),
+                   risk_profile: str = Query("balanced", pattern="^(conservative|balanced|aggressive)$")):
+    """
+    The demo as Server-Sent Events.
+
+    The fixture audit itself is instantaneous, so the steps are paced out at 150 ms apiece: the
+    point of this route is that a viewer *watches the six-step pipeline land*, in the same event
+    protocol the live audit uses, and finishes in under 1.5 s with no network at all.
+    """
+    from .services.demo_fixture import build_demo_report
+
+    def gen():
+        start = {"mint": "demo", "trade_size_usd": trade_size_usd, "risk_profile": risk_profile,
+                 "data_mode": "SNAPSHOT"}
+        yield f"event: start\ndata: {json.dumps(start)}\n\n"
+        try:
+            report = build_demo_report(trade_size_usd, risk_profile)
+        except Exception as e:  # noqa: BLE001
+            yield f"event: error\ndata: {json.dumps({'message': f'{type(e).__name__}: {str(e)[:300]}'})}\n\n"
+            return
+        # One `step` event per pipeline stage, replacing the running/done pair the live stream
+        # emits, so the UI's step list fills in exactly as it does on a live audit.
+        seen: dict[int, dict] = {}
+        for step in report.steps:
+            seen[step.index] = step.model_dump()
+        for idx in sorted(seen):
+            time.sleep(0.15)
+            yield f"event: step\ndata: {json.dumps(seen[idx], ensure_ascii=False, default=str)}\n\n"
+        yield f"event: report\ndata: {json.dumps(report.model_dump(), ensure_ascii=False, default=str)}\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @app.get("/api/agent/audit/stream")
 def audit_sse(mint: str = Query(min_length=32, max_length=48),
               trade_size_usd: float = Query(1000.0, gt=0, le=10_000_000),
@@ -227,6 +280,14 @@ def audit_sse(mint: str = Query(min_length=32, max_length=48),
 @app.post("/api/wallet/audit", response_model=WalletAuditReport)
 def wallet_audit(req: WalletRequest) -> WalletAuditReport:
     return WalletGuard().audit(req.wallet_address, risk_profile=req.risk_profile)
+
+
+@app.get("/api/wallet/audit/demo")
+def wallet_audit_demo() -> dict[str, Any]:
+    """The five-position mixed-exposure demo portfolio, rolled up by the production WalletGuard."""
+    from .services.demo_fixture import demo_wallet_report
+
+    return demo_wallet_report().model_dump()
 
 
 @app.post("/api/mcp/invoke")

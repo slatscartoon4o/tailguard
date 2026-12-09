@@ -1,17 +1,22 @@
 // The shell: brand, tab navigation, and the wiring that lets a row in the radar open a full audit in
 // the workbench, and any [E#] anywhere open the provenance drawer over whatever view is showing.
+//
+// The LIVE / INSTANT DEMO switch sets the whole app's posture. LIVE is the default: every view hits
+// the wire and every receipt is stamped LIVE. INSTANT DEMO swaps the data source for labelled
+// SNAPSHOT fixtures so a reviewer on a locked-down network sees the entire four-view product in
+// about a second — with SNAPSHOT stamped on every panel so nothing pretends to be a live fetch.
 
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import type { AuditReport, EvidenceReceipt, Health, Presets } from "./types";
+import type { AuditReport, EvidenceReceipt, Health, Presets, RadarRow } from "./types";
 import AgentWorkbench from "./components/AgentWorkbench";
 import McpPlayground from "./components/McpPlayground";
 import ProvenanceDrawer from "./components/ProvenanceDrawer";
 import RadarView from "./components/RadarView";
 import WalletGuardView from "./components/WalletGuardView";
-import { DataModeBadge } from "./components/ui";
 
 type Tab = "radar" | "workbench" | "wallet" | "mcp";
+type AppMode = "LIVE" | "DEMO";
 
 const TABS: Array<{ key: Tab; label: string }> = [
   { key: "radar", label: "Long-Tail Radar" },
@@ -22,11 +27,13 @@ const TABS: Array<{ key: Tab; label: string }> = [
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("radar");
+  const [mode, setMode] = useState<AppMode>("LIVE");
   const [health, setHealth] = useState<Health | null>(null);
   const [presets, setPresets] = useState<Presets | null>(null);
   const [report, setReport] = useState<AuditReport | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [wallet, setWallet] = useState("");
+  const [radarRows, setRadarRows] = useState<RadarRow[]>([]);
 
   useEffect(() => {
     api.healthz().then(setHealth).catch(() => setHealth(null));
@@ -70,6 +77,23 @@ export default function App() {
           ))}
         </nav>
         <div className="spacer" />
+        {/* The posture switch. LIVE is the default; INSTANT DEMO labels everything SNAPSHOT. */}
+        <div className="mode-switch" role="group" aria-label="Data mode">
+          <button
+            className={`mode-btn ${mode === "LIVE" ? "active live" : ""}`}
+            onClick={() => setMode("LIVE")}
+            title="Live network: every receipt is a real fetch"
+          >
+            LIVE
+          </button>
+          <button
+            className={`mode-btn ${mode === "DEMO" ? "active demo" : ""}`}
+            onClick={() => setMode("DEMO")}
+            title="Instant demo from labelled SNAPSHOT fixtures — works with no network"
+          >
+            INSTANT DEMO
+          </button>
+        </div>
         {health ? (
           <>
             <span className="badge" title="CoinGecko API tier in use">
@@ -78,7 +102,7 @@ export default function App() {
             <span className="badge" title="Healthy proxy-pool nodes in the racing set">
               {health.proxy_pool_enabled ? `proxy · ${health.proxy_nodes} nodes` : "direct"}
             </span>
-            <DataModeBadge mode="LIVE" />
+            <span className={`badge dot ${mode === "LIVE" ? "live" : "snapshot"}`}>{mode}</span>
           </>
         ) : (
           <span className="badge snapshot">backend offline?</span>
@@ -89,6 +113,8 @@ export default function App() {
         {tab === "radar" && (
           <RadarView
             presets={presets}
+            mode={mode}
+            onRows={setRadarRows}
             onAudit={onAuditFromRadar}
           />
         )}
@@ -98,9 +124,12 @@ export default function App() {
             onReport={setReport}
             onOpenEvidence={openEvidence}
             presets={presets}
+            radarRows={radarRows}
           />
         )}
-        {tab === "wallet" && <WalletGuardView wallet={wallet} onWallet={setWallet} />}
+        {tab === "wallet" && (
+          <WalletGuardView wallet={wallet} onWallet={setWallet} mode={mode} presets={presets} />
+        )}
         {tab === "mcp" && <McpPlayground presets={presets} />}
       </div>
 

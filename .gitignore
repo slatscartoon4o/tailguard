@@ -17,6 +17,10 @@ frontend/dist/
 # Scratch: probes, one-off checks and raw captures
 .work/
 
+# Run-time artefacts of a local bring-up
+docs/_backend.pid
+docs/_uvicorn.*.log
+
 # Editor / OS
 .DS_Store
 Thumbs.db

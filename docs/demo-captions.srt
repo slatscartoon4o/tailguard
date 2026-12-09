@@ -1,0 +1,231 @@
+1
+00:00:00,000 --> 00:00:02,715
+Most long-tail Solana tokens look fine on a chart.
+
+2
+00:00:02,715 --> 00:00:05,431
+This one has a live mint authority, eighty-two percent
+
+3
+00:00:05,431 --> 00:00:08,146
+of supply sitting in ten wallets, and a pool
+
+4
+00:00:08,146 --> 00:00:10,861
+under ten thousand dollars. TailGuard does not stop at
+
+5
+00:00:10,861 --> 00:00:13,576
+the token. It asks the only question that decides
+
+6
+00:00:13,576 --> 00:00:16,292
+whether you keep your money: if I buy a
+
+7
+00:00:16,292 --> 00:00:19,007
+thousand dollars, can I get back out? Here, the
+
+8
+00:00:19,007 --> 00:00:21,722
+buy quote works and the sell quote fails outright,
+
+9
+00:00:21,722 --> 00:00:24,438
+at a thousand dollars and at five. So the
+
+10
+00:00:24,438 --> 00:00:27,153
+verdict is block, high risk, maximum safe trade zero.
+
+11
+00:00:27,153 --> 00:00:29,868
+This is the trap that a chart cannot show
+
+12
+00:00:29,868 --> 00:00:30,170
+you.
+
+13
+00:00:30,167 --> 00:00:33,051
+It starts with the Long-Tail Radar, built on the
+
+14
+00:00:33,051 --> 00:00:35,935
+CoinGecko API. Twenty live Solana pools, refreshed on demand,
+
+15
+00:00:35,935 --> 00:00:38,819
+and ranked not just by volume, but by the
+
+16
+00:00:38,819 --> 00:00:41,702
+ratios that come before a rug: volume over liquidity,
+
+17
+00:00:41,702 --> 00:00:44,586
+pool age, and one-hour drawdown. A token trading a
+
+18
+00:00:44,586 --> 00:00:47,470
+hundred times its own liquidity is not healthy. It
+
+19
+00:00:47,470 --> 00:00:50,354
+is suspect, and the radar prints that flag in
+
+20
+00:00:50,354 --> 00:00:53,238
+the open, next to the numbers it came from.
+
+21
+00:00:53,238 --> 00:00:56,122
+Every row is one click from a full audit,
+
+22
+00:00:56,122 --> 00:00:59,006
+with the pool, the price, and the evidence already
+
+23
+00:00:59,006 --> 00:00:59,327
+attached.
+
+24
+00:00:59,333 --> 00:01:02,282
+Click any token for a grounded audit. Six steps:
+
+25
+00:01:02,282 --> 00:01:05,230
+resolve the mint, read the on-chain authority, check holder
+
+26
+00:01:05,230 --> 00:01:08,179
+concentration, analyse pool flow, stress the exit route by
+
+27
+00:01:08,179 --> 00:01:11,127
+trade size, then score. Every number is tied to
+
+28
+00:01:11,127 --> 00:01:14,076
+a receipt: the exact URL it came from, the
+
+29
+00:01:14,076 --> 00:01:17,025
+raw response, and a hash of those bytes, so
+
+30
+00:01:17,025 --> 00:01:19,973
+any claim can be re-checked later. For a healthy
+
+31
+00:01:19,973 --> 00:01:22,922
+token like Jupiter, the round-trip loss is a quarter
+
+32
+00:01:22,922 --> 00:01:25,870
+of a percent and the verdict is approve. For
+
+33
+00:01:25,870 --> 00:01:28,819
+the trap token, the same engine, the same rules,
+
+34
+00:01:28,819 --> 00:01:31,767
+and the same receipts return block. Nothing about the
+
+35
+00:01:31,767 --> 00:01:34,716
+verdict depends on a language model's opinion of the
+
+36
+00:01:34,716 --> 00:01:35,043
+token.
+
+37
+00:01:35,033 --> 00:01:37,783
+The engine cannot state a fact without a citation.
+
+38
+00:01:37,783 --> 00:01:40,532
+Every rule demands at least one evidence id, and
+
+39
+00:01:40,532 --> 00:01:43,282
+the report publishes its own grounding coverage, so you
+
+40
+00:01:43,282 --> 00:01:46,032
+can see exactly how much of it is proven.
+
+41
+00:01:46,032 --> 00:01:48,781
+When the public RPC refuses the holder query, as
+
+42
+00:01:48,781 --> 00:01:51,531
+it does here on a keyless endpoint, the audit
+
+43
+00:01:51,531 --> 00:01:54,280
+says unverified, and the coverage drops to match. It
+
+44
+00:01:54,280 --> 00:01:57,030
+never fills the gap with a guess, and it
+
+45
+00:01:57,030 --> 00:01:59,779
+never dresses a gap up as safe. Unverified is
+
+46
+00:01:59,779 --> 00:02:02,223
+not safe. That distinction is the whole product.
+
+47
+00:02:02,233 --> 00:02:05,242
+Wallet Risk Guard goes the other way: it starts
+
+48
+00:02:05,242 --> 00:02:08,251
+from a wallet and rolls the whole portfolio into
+
+49
+00:02:08,251 --> 00:02:11,260
+one USD-weighted risk score, with a per-token verdict for
+
+50
+00:02:11,260 --> 00:02:14,269
+every long-tail holding, so a single rug cannot hide
+
+51
+00:02:14,269 --> 00:02:17,278
+among the majors. And the same engine is an
+
+52
+00:02:17,278 --> 00:02:20,287
+MCP tool. Any agent can call TailGuard over standard
+
+53
+00:02:20,287 --> 00:02:23,296
+input output or HTTP and get back the full
+
+54
+00:02:23,296 --> 00:02:26,305
+evidence bundle, not a vibe, not a summary, the
+
+55
+00:02:26,305 --> 00:02:26,973
+receipts themselves.
+
+56
+00:02:26,967 --> 00:02:30,354
+Grounded long-tail due diligence, and a trade guard that
+
+57
+00:02:30,354 --> 00:02:33,740
+is willing to say no. TailGuard. Data by CoinGecko
+
+58
+00:02:33,740 --> 00:02:34,117
+API.

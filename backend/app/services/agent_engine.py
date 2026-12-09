@@ -75,12 +75,15 @@ STRESS_SIZES_USD = (100.0, 1_000.0, 5_000.0)
 class EvidenceLedger:
     """Assigns E1, E2, ... to receipts and hands the same id back for every citation."""
 
-    def __init__(self) -> None:
+    def __init__(self, mode: str = "LIVE") -> None:
         self._by_key: dict[str, str] = {}
         self._receipts: list[EvidenceReceipt] = []
+        # A ledger built for a fixture stamps every receipt SNAPSHOT, so a demo can never leak a
+        # receipt that claims to be a live fetch.
+        self._mode = mode
 
     def add(self, key: str, result, layer: str, detail: str, excerpt: dict | None = None,
-            mode: str = "LIVE") -> str:
+            mode: str | None = None) -> str:
         if key in self._by_key:
             return self._by_key[key]
         cid = f"E{len(self._receipts) + 1}"
@@ -103,7 +106,7 @@ class EvidenceLedger:
                 bytes=entry.get("bytes") or 0,
                 latency_ms=entry.get("latency_ms") or 0,
                 via_proxy=bool(entry.get("via_proxy")),
-                mode=mode,  # type: ignore[arg-type]
+                mode=(mode or self._mode),  # type: ignore[arg-type]
                 detail=detail,
                 raw_excerpt=excerpt,
             )
@@ -184,9 +187,11 @@ class AgentEngine:
     # -- the pipeline ------------------------------------------------------------------------
     def audit(self, mint: str, trade_size_usd: float = 1000.0,
               risk_profile: RiskProfile = "balanced",
-              on_step: Callable[[AgentStep], None] | None = None) -> AuditReport:
+              on_step: Callable[[AgentStep], None] | None = None,
+              data_mode: str = "LIVE") -> AuditReport:
         ctx = AuditContext(mint=mint, trade_size_usd=trade_size_usd,
-                           risk_profile=risk_profile, emit=on_step)
+                           risk_profile=risk_profile, emit=on_step, data_mode=data_mode,
+                           ledger=EvidenceLedger(mode=data_mode))
         for fn in (self._step_resolve, self._step_authority, self._step_holders,
                    self._step_pool_flow, self._step_exit_stress):
             fn(ctx)

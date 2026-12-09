@@ -2,11 +2,12 @@
 // of what I hold is bad, and how much of it can I actually exit". A BLOCK on a dust position should
 // not drown out a CAUTION on the position that is most of the wallet, so the roll-up is USD-weighted.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
-import type { WalletAuditReport } from "../types";
+import type { Presets, WalletAuditReport } from "../types";
 import {
   CoinGeckoAttribution,
+  DataModeBadge,
   Empty,
   ErrorBox,
   Spinner,
@@ -16,12 +17,21 @@ import {
   verdictAccent,
 } from "./ui";
 
+// A real, public Solana address (a busy exchange-side account) so "sample" fills a value that will
+// actually resolve over live RPC. No ownership is claimed — the address is real, the scan is real,
+// and whatever it holds is what comes back.
+const SAMPLE_WALLET = "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9";
+
 export default function WalletGuardView({
   wallet,
   onWallet,
+  mode,
+  presets,
 }: {
   wallet: string;
   onWallet: (w: string) => void;
+  mode: "LIVE" | "DEMO";
+  presets: Presets | null;
 }) {
   const [input, setInput] = useState(wallet);
   const [report, setReport] = useState<WalletAuditReport | null>(null);
@@ -44,6 +54,33 @@ export default function WalletGuardView({
       .finally(() => setLoading(false));
   };
 
+  // The demo portfolio: five holdings split across all three verdicts, rolled up by the production
+  // WalletGuard. Labelled SNAPSHOT; works with no network.
+  const runDemo = () => {
+    setLoading(true);
+    setErr(null);
+    const demoWallet = presets?.demo?.wallet ?? "DemoWallet111111111111111111111111111111111";
+    onWallet(demoWallet);
+    setInput(demoWallet);
+    api
+      .walletDemo()
+      .then(setReport)
+      .catch((e) => setErr(String(e.message ?? e)))
+      .finally(() => setLoading(false));
+  };
+
+  const fillSample = () => {
+    setInput(SAMPLE_WALLET);
+    setErr(null);
+  };
+
+  // Switching the header to INSTANT DEMO fills this view with the demo portfolio, so the mode
+  // switch means the same thing on every tab: "show me the product working right now".
+  useEffect(() => {
+    if (mode === "DEMO") runDemo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
   const score = report?.portfolio_risk_score;
   const scoreColor =
     score == null ? "var(--text-dim)" : score >= 60 ? "var(--emerald)" : score >= 35 ? "var(--amber)" : "var(--rose)";
@@ -52,7 +89,7 @@ export default function WalletGuardView({
     <div className="wallet-view">
       <div className="narrow">
         <div className="section-title">Wallet Risk Guard — audits a wallet's long-tail exposure</div>
-        <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
+        <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
           <input
             className="field mono-input"
             placeholder="paste a Solana wallet address…"
@@ -62,6 +99,20 @@ export default function WalletGuardView({
           />
           <button className="btn primary" onClick={run} disabled={loading} style={{ whiteSpace: "nowrap" }}>
             {loading ? "scanning…" : "Scan wallet"}
+          </button>
+        </div>
+
+        <div className="quick-actions" style={{ marginBottom: 16 }}>
+          <button
+            className="btn danger"
+            onClick={runDemo}
+            disabled={loading}
+            title="A labelled SNAPSHOT portfolio with all three verdicts — no network needed"
+          >
+            ▶ Demo: Mixed Rug Exposure
+          </button>
+          <button className="btn" onClick={fillSample} disabled={loading} title="Fill a real, public Solana address for a live scan">
+            ⌕ Sample public wallet
           </button>
         </div>
 
@@ -77,6 +128,15 @@ export default function WalletGuardView({
 
         {report && (
           <>
+            {report.data_mode === "SNAPSHOT" && (
+              <div className="snapshot-banner">
+                <span className="badge dot snapshot">SNAPSHOT · DEMO FIXTURE</span>
+                <span>
+                  This portfolio is a worked example, not a live scan — the roll-up arithmetic and the
+                  per-token audits are the real engine, the holdings are fixed.
+                </span>
+              </div>
+            )}
             <div className="wallet-summary">
               <div className="stat">
                 <div className="label">Portfolio risk score</div>
@@ -123,9 +183,9 @@ export default function WalletGuardView({
                       >
                         {t.verdict ?? "priced only"}
                       </td>
-                      <td style={{ textAlign: "right" }}>
+                      <td style={{ textAlign: "right", maxWidth: 260 }}>
                         {t.rules_hit.length > 0 ? (
-                          <span className="faint" style={{ fontSize: 11 }}>
+                          <span className="faint" style={{ fontSize: 11, display: "inline-block", whiteSpace: "normal", wordBreak: "break-word", lineHeight: 1.4 }}>
                             {t.rules_hit.join(", ")}
                           </span>
                         ) : (
@@ -140,8 +200,9 @@ export default function WalletGuardView({
 
             <div className="panel" style={{ marginBottom: 16 }}>
               <div className="field-hint">{report.ground_truth_note}</div>
-              <div style={{ marginTop: 10 }}>
-                <span className="pill">{addr(report.wallet_address)}</span>{" "}
+              <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <span className="pill">{addr(report.wallet_address)}</span>
+                <DataModeBadge mode={report.data_mode} />
                 <span className="faint" style={{ fontSize: 11 }}>
                   {report.citations.length} receipts
                 </span>

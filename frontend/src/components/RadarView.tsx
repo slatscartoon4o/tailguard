@@ -3,7 +3,7 @@
 // wash-suspect) are the radar doing its job — flagging the shapes that most often precede a loss.
 
 import { useEffect, useMemo, useState } from "react";
-import { api, auditStream } from "../api";
+import { api, auditDemoStream, auditStream } from "../api";
 import type { AgentStep, AuditReport, Presets, RadarResponse, RadarRow } from "../types";
 import {
   CoinGeckoAttribution,
@@ -20,9 +20,13 @@ import {
 export default function RadarView({
   onAudit,
   presets,
+  mode,
+  onRows,
 }: {
   onAudit: (report: AuditReport) => void;
   presets: Presets | null;
+  mode: "LIVE" | "DEMO";
+  onRows: (rows: RadarRow[]) => void;
 }) {
   const [kind, setKind] = useState<"trending" | "new">("trending");
   const [data, setData] = useState<RadarResponse | null>(null);
@@ -31,11 +35,23 @@ export default function RadarView({
   const [query, setQuery] = useState("");
 
   const load = (k: "trending" | "new") => {
+    if (mode === "DEMO") {
+      // The demo radar is a labelled fixture: three coherent pools (one clean, one caution-shaped,
+      // one exit-trap rug) so every downstream view has something real-shaped to show offline.
+      const demo = demoRadar();
+      setData(demo);
+      onRows(demo.rows);
+      setErr(null);
+      return;
+    }
     setLoading(true);
     setErr(null);
     api
       .radar(k, 25)
-      .then(setData)
+      .then((r) => {
+        setData(r);
+        onRows(r.rows);
+      })
       .catch((e) => setErr(String(e.message ?? e)))
       .finally(() => setLoading(false));
   };
@@ -43,7 +59,7 @@ export default function RadarView({
   useEffect(() => {
     load(kind);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind]);
+  }, [kind, mode]);
 
   const rows = useMemo(() => {
     const base = data?.rows ?? [];
@@ -86,6 +102,18 @@ export default function RadarView({
 
       {err && <ErrorBox message={err} />}
 
+      {mode === "DEMO" && (
+        <div className="snapshot-banner compact">
+          <span className="badge dot snapshot">SNAPSHOT · DEMO FIXTURE</span>
+          <span>Three labelled example pools so the radar works with no network. Switch to LIVE for real data.</span>
+        </div>
+      )}
+      {mode === "LIVE" && data && (
+        <div className="field-hint" style={{ marginBottom: 8, fontSize: 11 }}>
+          {data.rows.length} pools via {data.citations[0]?.layer ?? "CoinGecko"} · live
+        </div>
+      )}
+
       {!data && loading && <Spinner label="Loading Solana long-tail pools from CoinGecko…" />}
 
       {data && (
@@ -107,7 +135,7 @@ export default function RadarView({
             </thead>
             <tbody>
               {rows.map((r) => (
-                <RadarTableRow key={r.pool_address} row={r} onAudit={onAudit} />
+                <RadarTableRow key={r.pool_address} row={r} onAudit={onAudit} mode={mode} />
               ))}
               {rows.length === 0 && (
                 <tr>
@@ -151,9 +179,11 @@ export default function RadarView({
 function RadarTableRow({
   row,
   onAudit,
+  mode,
 }: {
   row: RadarRow;
   onAudit: (r: AuditReport) => void;
+  mode: "LIVE" | "DEMO";
 }) {
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<AgentStep | null>(null);
@@ -161,16 +191,23 @@ function RadarTableRow({
   const runAudit = () => {
     if (!row.mint || busy) return;
     setBusy(true);
-    auditStream(row.mint, 1000, "balanced", {
-      onStep: (s) => {
-        if (s.index === 6) setStep(s);
-      },
-      onReport: (rep) => {
-        setBusy(false);
-        onAudit(rep);
-      },
-      onError: () => setBusy(false),
-    });
+    // A radar click is exactly the "audit this pool" the cache-reuse path is built for: the row's
+    // list fetch and the audit's pool fetch hit the same URL within the TTL, so the audit reuses the
+    // captured bytes (and their digest) rather than paying for the same read twice.
+    const onStep = (s: AgentStep) => {
+      if (s.index === 6) setStep(s);
+    };
+    const onReport = (rep: AuditReport) => {
+      setBusy(false);
+      onAudit(rep);
+    };
+    const onError = () => setBusy(false);
+    if (mode === "DEMO") {
+      // In demo mode every row audits the labelled fixture, so the radar works with no network.
+      auditDemoStream(1000, "balanced", { onStep, onReport, onError });
+    } else {
+      auditStream(row.mint, 1000, "balanced", { onStep, onReport, onError });
+    }
   };
 
   return (
@@ -210,4 +247,48 @@ function fmtChg(n: number | null): string {
 function chgClass(n: number | null): string {
   if (n === null || n === undefined) return "";
   return n >= 0 ? "chg-up" : "chg-down";
+}
+
+// The demo radar, mirrored from the backend fixture profiles so every number agrees with the audit
+// a click produces. These are labelled SNAPSHOT by the banner; the numbers are not live.
+function demoRadar(): RadarResponse {
+  const mk = (
+    symbol: string,
+    mint: string,
+    reserve: number,
+    vol: number,
+    ageH: number,
+    chg1h: number,
+    chg24h: number,
+    price: number,
+    tags: string[],
+  ): RadarRow => ({
+    pool_address: `${symbol.toLowerCase()}POOL111111111111111111111111111111111`,
+    name: `${symbol} / SOL`,
+    symbol,
+    mint,
+    dex: "raydium",
+    reserve_usd: reserve,
+    volume_24h_usd: vol,
+    price_usd: price,
+    price_change_1h_pct: chg1h,
+    price_change_24h_pct: chg24h,
+    pool_age_hours: ageH,
+    vol_to_liq_ratio: reserve > 0 ? Number((vol / reserve).toFixed(3)) : null,
+    tags,
+    // The demo radar carries no fetch receipts, so it must not point at one. A row that showed [E1]
+    // with nothing behind it would be exactly the kind of dead citation this product exists to catch.
+    provenance_id: null,
+  });
+  return {
+    kind: "trending",
+    citations: [],
+    rows: [
+      mk("RUGX", "RUGXdem0LongTail1111111111111111111111111111", 7_800, 412_000, 31, -1.8, -34.3, 0.0000092,
+        ["thin", "wash-suspect"]),
+      mk("RUGY", "RUGYdem0SecondRug11111111111111111111111111", 34_000, 272_000, 120, -0.6, -6.4, 0.00000088,
+        ["thin"]),
+      mk("JUP", "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", 1_390_000, 2_300_000, 15_840, -0.2, 1.4, 0.9, []),
+    ],
+  };
 }

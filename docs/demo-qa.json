@@ -1,0 +1,22 @@
+{
+  "path": "docs\\tailguard-demo-1080p.mp4",
+  "duration_s": 153.9,
+  "width": 1920,
+  "height": 1080,
+  "fps": 30.0,
+  "size_mb": 12.47,
+  "lufs": -16.0,
+  "true_peak_dbfs": -2.0,
+  "black_spans": [],
+  "silence_starts": [],
+  "av_skew_ms": 200.0,
+  "scene_lengths": {
+    "S1_hook": 30.17,
+    "S2_radar": 29.17,
+    "S3_workbench": 35.7,
+    "S4_honesty": 27.2,
+    "S5_wallet_mcp": 24.73,
+    "S6_close": 7.13
+  },
+  "narration_total_s": 154.12
+}
