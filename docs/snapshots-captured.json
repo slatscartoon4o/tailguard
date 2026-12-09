@@ -1,0 +1,18 @@
+{
+  "token:JUP": {
+    "mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "symbol": "JUP",
+    "name": "Jupiter",
+    "decimals": 6,
+    "captured_at": "2026-12-09T07:37:59Z",
+    "sha256": "6b515ec0008e7f7812c66aa742451f049d977cfe370e2605bc4dc071e9625ca5"
+  },
+  "token:BONK": {
+    "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    "symbol": "Bonk",
+    "name": "Bonk",
+    "decimals": 5,
+    "captured_at": "2026-12-09T07:37:59Z",
+    "sha256": "45771207468e5180cab8425cfc2feae44932552b027d42ce4ae4fdb719a0c4dc"
+  }
+}

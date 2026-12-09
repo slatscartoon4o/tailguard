@@ -1,0 +1,23 @@
+# Secrets. Never committed, never printed.
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Scratch: probes, one-off checks and raw captures
+.work/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.log
